@@ -65,6 +65,25 @@ export function useResizableSidebar(
     };
   }, [isResizing, resize, stopResizing]);
 
+  const resizeBy = useCallback(
+    (delta: number) => {
+      setSidebarWidth((prev) => {
+        const clamped = Math.max(minWidth, Math.min(getEffectiveMax(window.innerWidth), prev + delta));
+        writeStorageJson(STORAGE_KEYS.PROBLEM_SIDEBAR_WIDTH, clamped);
+        return clamped;
+      });
+    },
+    [minWidth, getEffectiveMax],
+  );
+
   const effectiveWidth = Math.max(minWidth, Math.min(sidebarWidth, getEffectiveMax(viewportWidth)));
-  return { sidebarWidth: effectiveWidth, sidebarRef, startResizing, isResizing };
+  return {
+    sidebarWidth: effectiveWidth,
+    minWidth,
+    maxWidth: getEffectiveMax(viewportWidth),
+    sidebarRef,
+    startResizing,
+    resizeBy,
+    isResizing,
+  };
 }

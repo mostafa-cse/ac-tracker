@@ -282,9 +282,13 @@ export default function StatsPage() {
 
         <div className="ac-card">
           <span className="ac-card__label">Longest Streak (JST)</span>
-          <span className="ac-card__value">{analytics.streaks.longestStreak} days</span>
+          <span className="ac-card__value">
+            {analytics.streaks.longestStreak}{" "}
+            {analytics.streaks.longestStreak === 1 ? "day" : "days"}
+          </span>
           <span className="ac-card__desc">
-            Current streak: {analytics.streaks.currentStreak}d · {analytics.streaks.totalAcDays} AC days
+            Current streak: {analytics.streaks.currentStreak}d · {analytics.streaks.totalAcDays} AC{" "}
+            {analytics.streaks.totalAcDays === 1 ? "day" : "days"}
           </span>
         </div>
 

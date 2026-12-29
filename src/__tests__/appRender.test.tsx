@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { AppDataProvider } from "../context/AppDataContext";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -234,6 +234,19 @@ describe("ACTracker UI smoke tests", () => {
     expect(screen.getByRole("button", { name: /Hide Date/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Hide Diff/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Bookmarked Only/i })).toBeTruthy();
+
+    // Accordion expand/collapse + Collapse all / Expand all
+    const filterRangesBtn = screen.getByRole("button", { name: /Filter Problems/i });
+    expect(filterRangesBtn.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(filterRangesBtn);
+    expect(filterRangesBtn.getAttribute("aria-expanded")).toBe("false");
+
+    const expandAllBtn = screen.getByRole("button", { name: /Expand all/i });
+    fireEvent.click(expandAllBtn);
+    expect(filterRangesBtn.getAttribute("aria-expanded")).toBe("true");
+    const collapseAllBtn = screen.getByRole("button", { name: /Collapse all/i });
+    fireEvent.click(collapseAllBtn);
+    expect(filterRangesBtn.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("renders Local Practice Lists page empty state", async () => {

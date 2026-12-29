@@ -74,12 +74,13 @@ function Navbar() {
 
           <button
             type="button"
-            className="nav-link-btn"
+            className="nav-link-btn nav-link-btn--about"
             popoverTarget={aboutPopoverId}
             title="About ACTracker"
             aria-label="About ACTracker"
           >
             <IconInfo size={16} />
+            <span className="nav-link-btn__mobile-label">About ACTracker</span>
           </button>
 
           <div id={aboutPopoverId} popover="auto" className="ac-popover">
@@ -108,6 +109,9 @@ function Navbar() {
             aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           >
             {resolved === "dark" ? <IconMoon size={16} /> : <IconSun size={16} />}
+            <span className="nav-link-btn__mobile-label">
+              {resolved === "dark" ? "Light theme" : "Dark theme"}
+            </span>
           </button>
 
           <button
@@ -119,6 +123,7 @@ function Navbar() {
             aria-label="Refresh Submissions"
           >
             <IconRefresh size={16} className={submissionsLoading ? "spin" : undefined} />
+            <span className="nav-link-btn__mobile-label">Refresh submissions</span>
           </button>
 
           {editingHandles ? (

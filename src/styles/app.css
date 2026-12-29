@@ -62,8 +62,10 @@
   --circle-orange: light-dark(#ff8000, #ff9d3b);
   --circle-red: light-dark(#ff0000, #ff5e5e);
 
+  --scrollbar-thumb: light-dark(#94a3b8, #4b5563);
+  --scrollbar-track: light-dark(#f1f5f9, #1c2128);
   accent-color: var(--accent);
-  scrollbar-color: light-dark(#94a3b8 #f1f5f9, #475569 #171b21);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 @media (pointer: coarse) {
@@ -204,8 +206,7 @@ a {
 
 .site-brand:focus-visible,
 .nav-link-btn:focus-visible,
-.btn:focus-visible,
-.chip-btn:focus-visible,
+button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
@@ -261,6 +262,14 @@ a:focus-visible {
   border: 0;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
+}
+
+.nav-link-btn__mobile-label {
+  display: none;
+}
+
+.nav-link-btn--about {
+  anchor-name: --about-anchor;
 }
 
 .nav-link-btn:hover,
@@ -338,7 +347,22 @@ a:focus-visible {
   }
 
   .site-nav-divider {
-    display: none;
+    display: block;
+    inline-size: 100%;
+    block-size: 1px;
+    margin-inline: 0;
+    margin-block: 0.25rem;
+  }
+
+  .nav-link-btn__mobile-label {
+    display: inline;
+  }
+
+  .handle-editor-btn,
+  .handle-editor-form,
+  .handle-editor-input {
+    max-inline-size: 100%;
+    inline-size: 100%;
   }
 }
 
@@ -496,8 +520,9 @@ a:focus-visible {
 .handle-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.3rem 0.7rem;
+  gap: 0.25rem;
+  padding: 0.16rem 0.22rem 0.16rem 0.7rem;
+  min-block-size: max(2rem, var(--target-size));
   border-radius: 999px;
   background: var(--accent-soft);
   border: 1px solid var(--accent-border);
@@ -506,9 +531,12 @@ a:focus-visible {
 }
 
 .handle-chip__remove {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-inline-size: var(--target-size);
+  min-block-size: var(--target-size);
   background: transparent;
   border: 0;
   color: var(--text-muted);
@@ -519,6 +547,7 @@ a:focus-visible {
 
 .handle-chip__remove:hover {
   color: var(--danger-text);
+  background: rgba(220, 53, 69, 0.12);
 }
 
 .status-banner {
@@ -1003,6 +1032,9 @@ a:focus-visible {
 /* Tables & Full-Width Contest Matrix */
 .table-scroll-region {
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   max-inline-size: 100%;
   border: 1px solid var(--border-subtle);
   border-radius: 0.6rem;
@@ -1114,6 +1146,8 @@ a:focus-visible {
   min-block-size: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   border: 1px solid var(--border-subtle);
   border-radius: 0.6rem;
   background: var(--bg-surface);
@@ -1620,6 +1654,11 @@ dialog.ac-dialog::backdrop {
 .toast-item--success {
   border-color: var(--success-border);
   background: var(--success-bg);
+  color: var(--success-text);
+}
+
+.toast-item--success .btn--ghost {
+  color: var(--success-text);
 }
 
 .toast-item--error {
@@ -1628,17 +1667,36 @@ dialog.ac-dialog::backdrop {
   color: var(--danger-text);
 }
 
+.toast-item--error .btn--ghost {
+  color: var(--danger-text);
+}
+
 /* Popover menu */
 .ac-popover {
+  position: fixed;
   margin: 0;
-  inset: auto;
-  padding: 0.75rem 0.95rem;
+  inset-block-start: calc(var(--navbar-height) + 0.45rem);
+  inset-inline-end: var(--page-gutter);
+  inset-inline-start: auto;
+  inset-block-end: auto;
+  z-index: 70;
+  padding: 0.8rem 0.95rem;
   border-radius: 0.6rem;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-elevated);
   color: var(--text-primary);
   box-shadow: var(--shadow-md);
-  max-inline-size: 21rem;
+  max-inline-size: min(21rem, calc(100dvw - 1.5rem));
+}
+
+@supports (anchor-name: --x) and (position-area: block-end) {
+  .ac-popover {
+    position-anchor: --about-anchor;
+    inset: auto;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block;
+    margin-block-start: 0.45rem;
+  }
 }
 
 @supports not selector(:popover-open) {
@@ -1685,9 +1743,10 @@ dialog.ac-dialog::backdrop {
 }
 
 .af-body {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   display: flex;
   min-block-size: 0;
+  overflow: hidden;
   position: relative;
 }
 
@@ -1700,6 +1759,7 @@ dialog.ac-dialog::backdrop {
   display: flex;
   flex-direction: column;
   min-block-size: 0;
+  overflow: hidden;
   z-index: 25;
 }
 
@@ -1707,29 +1767,62 @@ dialog.ac-dialog::backdrop {
   display: none;
 }
 
+.af-sidebar__top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem;
+  border-block-end: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.af-sidebar__heading {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.af-mobile-close {
+  display: none;
+}
+
 .af-sidebar__scroll {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0.9rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-gutter: stable;
+  padding: 0.85rem;
   display: flex;
   flex-direction: column;
   gap: 0.72rem;
 }
 
+.af-sidebar__scroll > * {
+  flex: 0 0 auto;
+}
+
 .af-resize-handle {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: -2px;
-  inline-size: 5px;
+  inset-inline-end: -3px;
+  inline-size: 6px;
   cursor: col-resize;
   z-index: 10;
   transition: background-color 140ms ease;
 }
 
 .af-resize-handle:hover,
+.af-resize-handle:focus-visible,
 .af-resize-handle.is-resizing {
   background: var(--accent);
+  outline: none;
 }
 
 .af-mobile-backdrop {
@@ -1754,6 +1847,10 @@ dialog.ac-dialog::backdrop {
 
   .af-sidebar.is-open-mobile {
     transform: translateX(0);
+  }
+
+  .af-mobile-close {
+    display: inline-flex;
   }
 
   .af-mobile-backdrop.is-open {
@@ -1781,10 +1878,9 @@ dialog.ac-dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   inline-size: 100%;
-  padding: 0.65rem 0.85rem;
+  padding: 0.6rem 0.85rem;
   background: var(--bg-surface-elevated);
   border: 0;
-  border-block-end: 1px solid var(--border-subtle);
   color: var(--text-primary);
   font: inherit;
   font-size: 0.86rem;
@@ -1797,7 +1893,35 @@ dialog.ac-dialog::backdrop {
   background: var(--bg-surface-hover);
 }
 
+.af-card__header:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.af-card__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--accent-fill);
+  color: var(--text-on-accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.af-card__chevron {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  transition: transform 150ms ease;
+}
+
+.af-card__chevron.is-open {
+  transform: rotate(180deg);
+}
+
 .af-card__body {
+  border-block-start: 1px solid var(--border-subtle);
   padding: 0.8rem;
   display: flex;
   flex-direction: column;
@@ -1890,9 +2014,44 @@ dialog.ac-dialog::backdrop {
 }
 
 .af-table-wrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
   min-block-size: 0;
+}
+
+@supports not (scrollbar-color: auto) {
+  .table-scroll-region,
+  .ct-scroll-area,
+  .af-sidebar__scroll,
+  .af-table-wrap {
+    scrollbar-width: auto;
+  }
+
+  .table-scroll-region::-webkit-scrollbar,
+  .ct-scroll-area::-webkit-scrollbar,
+  .af-sidebar__scroll::-webkit-scrollbar,
+  .af-table-wrap::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .table-scroll-region::-webkit-scrollbar-thumb,
+  .ct-scroll-area::-webkit-scrollbar-thumb,
+  .af-sidebar__scroll::-webkit-scrollbar-thumb,
+  .af-table-wrap::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+
+  .table-scroll-region::-webkit-scrollbar-track,
+  .ct-scroll-area::-webkit-scrollbar-track,
+  .af-sidebar__scroll::-webkit-scrollbar-track,
+  .af-table-wrap::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
 }
 
 .af-table {
@@ -1908,7 +2067,7 @@ dialog.ac-dialog::backdrop {
   inset-block-start: 0;
   z-index: 4;
   background: var(--bg-table-head);
-  border-block-end: 1px solid var(--border-subtle);
+  box-shadow: inset 0 -1px 0 var(--border-strong);
   color: var(--text-muted);
   font-size: 0.74rem;
   font-weight: 700;

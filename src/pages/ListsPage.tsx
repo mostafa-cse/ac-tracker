@@ -284,7 +284,7 @@ export default function ListsPage() {
               Create a list to save problems, notes, and custom difficulty tags.
             </p>
           ) : (
-            <div role="tablist" aria-label="Saved practice lists" style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+            <nav aria-label="Saved practice lists" style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
               {lists.map((list) => {
                 const isSelected = activeList?.id === list.id;
                 const doneCount = list.items.filter(
@@ -296,8 +296,7 @@ export default function ListsPage() {
                   <button
                     key={list.id}
                     type="button"
-                    role="tab"
-                    aria-selected={isSelected}
+                    aria-current={isSelected ? "true" : undefined}
                     onClick={() => handleSelectList(list.id)}
                     style={{
                       display: "flex",
@@ -338,16 +337,28 @@ export default function ListsPage() {
                   </button>
                 );
               })}
-            </div>
+            </nav>
           )}
         </aside>
 
         {/* Right Active List Detail Workspace */}
         <section style={{ minInlineSize: 0 }}>
           {!activeList ? (
-            <div className="status-banner" style={{ marginTop: 0 }}>
-              <div>
-                <strong>No practice lists yet.</strong> Create a list to organize upsolving queues, topic drills, or DP collections—stored right in your browser with zero login required.
+            <div
+              className="panel-surface"
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.85rem",
+              }}
+            >
+              <div style={{ fontSize: "0.92rem" }}>
+                <strong>No practice lists yet.</strong>{" "}
+                <span style={{ color: "var(--text-muted)" }}>
+                  Create a list to organize upsolving queues, topic drills, or DP collections—stored right in your browser.
+                </span>
               </div>
               <button
                 type="button"
@@ -477,7 +488,7 @@ export default function ListsPage() {
               </div>
 
               {visibleItems.length === 0 ? (
-                <div className="status-banner" style={{ marginTop: 0 }}>
+                <div className="panel-surface" style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
                   {activeList.items.length === 0
                     ? "This list is empty. Add a problem ID above or click Browse Problems."
                     : "No items match your current filter."}

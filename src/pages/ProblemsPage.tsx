@@ -99,44 +99,48 @@ const DEFAULT_FILTERS: FilterState = {
 };
 
 function AccordionSection({
+  id,
   title,
+  icon,
   badge,
-  defaultOpen = true,
+  open,
+  onToggle,
   children,
 }: {
+  id: string;
   title: string;
+  icon?: ReactNode;
   badge?: number;
-  defaultOpen?: boolean;
+  open: boolean;
+  onToggle: () => void;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="af-card">
       <button
         type="button"
         className="af-card__header"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        aria-controls={id}
+        onClick={onToggle}
       >
         <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
+          {icon}
           <span>{title}</span>
           {badge !== undefined && badge > 0 && (
-            <span
-              style={{
-                padding: "0.05rem 0.45rem",
-                borderRadius: "999px",
-                background: "var(--accent)",
-                color: "#fff",
-                fontSize: "0.72rem",
-              }}
-            >
-              {badge}
-            </span>
+            <span className="af-card__badge">{badge}</span>
           )}
         </span>
-        {open ? <IconArrowUp size={15} /> : <IconArrowDown size={15} />}
+        <IconArrowDown
+          size={15}
+          className={`af-card__chevron${open ? " is-open" : ""}`}
+        />
       </button>
-      {open && <div className="af-card__body">{children}</div>}
+      {open && (
+        <div id={id} className="af-card__body">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
@@ -161,7 +165,35 @@ export default function ProblemsPage() {
     removeProblemFromList,
   } = useAppData();
 
-  const { sidebarWidth, sidebarRef, startResizing, isResizing } = useResizableSidebar(280, 620, 340);
+  const {
+    sidebarWidth,
+    minWidth: minSidebarWidth,
+    maxWidth: maxSidebarWidth,
+    sidebarRef,
+    startResizing,
+    resizeBy,
+    isResizing,
+  } = useResizableSidebar(280, 620, 340);
+
+  const [openSections, setOpenSections] = useState({
+    ranges: true,
+    categories: true,
+    colors: true,
+    status: true,
+  });
+  const allSectionsOpen = Object.values(openSections).every(Boolean);
+  const toggleSection = (key: keyof typeof openSections) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+  const toggleAllSections = () => {
+    const next = !allSectionsOpen;
+    setOpenSections({
+      ranges: next,
+      categories: next,
+      colors: next,
+      status: next,
+    });
+  };
 
   const useStorage = searchParams.get("useStorage") !== "false";
   const urlAfter = searchParams.get("after");
@@ -231,6 +263,10 @@ export default function ProblemsPage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && mobileOpen) {
+        setMobileOpen(false);
+        return;
+      }
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) {
@@ -241,7 +277,7 @@ export default function ProblemsPage() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [mobileOpen]);
 
   const updateFilters = useCallback(
     (updater: Partial<FilterState> | ((prev: FilterState) => FilterState)) => {
@@ -399,7 +435,7 @@ export default function ProblemsPage() {
         const attempted = submissionIndex.attemptedIds.has(p.id);
         if (filters.status === "solved" && !solved) return false;
         if (filters.status === "attempted" && !attempted) return false;
-        if (filters.status === "unsolved" && solved) return false;
+        if (filters.status === "unsolved" && (solved || attempted)) return false;
       }
 
       if (searchTrimmed) {
@@ -563,6 +599,16 @@ export default function ProblemsPage() {
     return count;
   }, [filters, handles.length]);
 
+  const rangeFilterCount = useMemo(() => {
+    let count = 0;
+    if (filters.yearFrom !== "" || filters.yearTo !== "") count++;
+    if (filters.indexFrom || filters.indexTo) count++;
+    if (filters.difficultyFrom !== "" || filters.difficultyTo !== "") count++;
+    if (filters.pointFrom !== "" || filters.pointTo !== "") count++;
+    if (filters.solvedFrom !== "" || filters.solvedTo !== "") count++;
+    return count;
+  }, [filters]);
+
   const startItem =
     filteredProblems.length === 0
       ? 0
@@ -592,6 +638,30 @@ export default function ProblemsPage() {
           style={{ "--af-sidebar-width": `${sidebarWidth}px` } as CSSProperties}
           className={`af-sidebar${!sidebarOpen ? " is-hidden-desktop" : ""}${mobileOpen ? " is-open-mobile" : ""}`}
         >
+          <div className="af-sidebar__top">
+            <span className="af-sidebar__heading">Filters</span>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                aria-expanded={allSectionsOpen}
+                onClick={toggleAllSections}
+                style={{ minBlockSize: "1.7rem", padding: "0.15rem 0.45rem", fontSize: "0.75rem" }}
+              >
+                {allSectionsOpen ? "Collapse all" : "Expand all"}
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm af-mobile-close"
+                aria-label="Close filter sidebar"
+                onClick={() => setMobileOpen(false)}
+                style={{ minBlockSize: "1.7rem", minInlineSize: "1.7rem", padding: "0.15rem" }}
+              >
+                <IconX size={15} />
+              </button>
+            </div>
+          </div>
+
           <div className="af-sidebar__scroll">
             {/* Search Input */}
             <div style={{ position: "relative" }}>
@@ -708,14 +778,14 @@ export default function ProblemsPage() {
             </button>
 
             {/* Filter Problems Card */}
-            <div className="af-card">
-              <div className="af-card__header" style={{ cursor: "default" }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-                  <IconFilter size={15} style={{ color: "var(--accent)" }} />
-                  <span>Filter Problems</span>
-                </span>
-              </div>
-              <div className="af-card__body">
+            <AccordionSection
+              id="af-sec-ranges"
+              title="Filter Problems"
+              icon={<IconFilter size={15} style={{ color: "var(--accent)" }} />}
+              badge={rangeFilterCount}
+              open={openSections.ranges}
+              onToggle={() => toggleSection("ranges")}
+            >
                 {/* Year */}
                 <div>
                   <span className="af-field-label">Year</span>
@@ -923,11 +993,16 @@ export default function ProblemsPage() {
                     />
                   </div>
                 </div>
-              </div>
-            </div>
+            </AccordionSection>
 
             {/* Contest Category Accordion */}
-            <AccordionSection title="Contest Category" badge={filters.divisions.length}>
+            <AccordionSection
+              id="af-sec-categories"
+              title="Contest Category"
+              badge={filters.divisions.length}
+              open={openSections.categories}
+              onToggle={() => toggleSection("categories")}
+            >
               <div className="af-grid-2">
                 {CONTEST_CATEGORIES.map((cat) => {
                   const active = filters.divisions.includes(cat);
@@ -955,7 +1030,13 @@ export default function ProblemsPage() {
             </AccordionSection>
 
             {/* Difficulty Color Accordion */}
-            <AccordionSection title="Difficulty Color" badge={filters.difficultyColors.length}>
+            <AccordionSection
+              id="af-sec-colors"
+              title="Difficulty Color"
+              badge={filters.difficultyColors.length}
+              open={openSections.colors}
+              onToggle={() => toggleSection("colors")}
+            >
               <div className="af-grid-2">
                 {DIFFICULTY_COLOR_TIERS.map((tier) => {
                   const active = filters.difficultyColors.includes(tier.id);
@@ -996,8 +1077,11 @@ export default function ProblemsPage() {
 
             {/* Status Accordion */}
             <AccordionSection
+              id="af-sec-status"
               title="Status"
               badge={filters.status !== "all" && handles.length > 0 ? 1 : 0}
+              open={openSections.status}
+              onToggle={() => toggleSection("status")}
             >
               <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
                 {handles.length === 0 && (
@@ -1035,8 +1119,23 @@ export default function ProblemsPage() {
           </div>
 
           <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation="vertical"
+            aria-label="Resize filter sidebar"
+            aria-valuemin={minSidebarWidth}
+            aria-valuemax={maxSidebarWidth}
+            aria-valuenow={sidebarWidth}
             onMouseDown={startResizing}
-            aria-hidden="true"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                resizeBy(-16);
+              } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                resizeBy(16);
+              }
+            }}
             className={`af-resize-handle${isResizing ? " is-resizing" : ""}`}
           />
         </aside>
@@ -1050,6 +1149,9 @@ export default function ProblemsPage() {
                 type="button"
                 className="btn btn--sm"
                 aria-label="Toggle filter sidebar"
+                aria-controls="filter-sidebar"
+                aria-expanded={window.innerWidth <= 820 ? mobileOpen : sidebarOpen}
+                title={sidebarOpen ? "Collapse filter sidebar" : "Expand filter sidebar"}
                 onClick={() => {
                   if (window.innerWidth <= 820) setMobileOpen((v) => !v);
                   else setSidebarOpen((v) => !v);
@@ -1146,7 +1248,7 @@ export default function ProblemsPage() {
               <button
                 type="button"
                 className="btn btn--sm"
-                style={{ background: "#16a34a", borderColor: "#16a34a", color: "#fff" }}
+                style={{ background: "#15803d", borderColor: "#15803d", color: "#fff" }}
                 disabled={filteredProblems.length === 0}
                 onClick={handleExportCsv}
               >
@@ -1231,7 +1333,7 @@ export default function ProblemsPage() {
                     </th>
                     <th
                       scope="col"
-                      style={{ minInlineSize: "max(9.5rem, 16ch)" }}
+                      style={{ minInlineSize: "max(11rem, 20ch)" }}
                       aria-sort={
                         filters.sortField === "id"
                           ? filters.sortDirection === "asc"
@@ -1393,6 +1495,7 @@ export default function ProblemsPage() {
                               fontSize: "0.84rem",
                               color: "var(--text-muted)",
                               textDecoration: "none",
+                              whiteSpace: "nowrap",
                             }}
                           >
                             {problem.contestId}

@@ -370,6 +370,12 @@ export default function HomePage() {
                   placeholder="e.g. tourist"
                   value={handleDraft}
                   onChange={(e) => setHandleDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setHandleDraft("");
+                      setShowAddInput(false);
+                    }
+                  }}
                   onBlur={() => {
                     if (!handleDraft.trim()) setShowAddInput(false);
                   }}
