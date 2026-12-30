@@ -86,7 +86,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const [submissionsByHandle, setSubmissionsByHandle] = useState<Record<string, Submission[]>>({});
   const [ratingByHandle, setRatingByHandle] = useState<Record<string, RatingInfo>>({});
-  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  const [submissionsLoading, setSubmissionsLoading] = useState(() => handles.length > 0);
   const [syncProgressText, setSyncProgressText] = useState<string | null>(null);
   const [submissionsError, setSubmissionsError] = useState<string | null>(null);
 
@@ -186,31 +186,32 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setSyncProgressText(`Syncing ${handles.map((h) => `@${h}`).join(", ")}…`);
 
       try {
-        const results = await Promise.all(
-          handles.map(async (handle) => {
-            const key = handle.toLowerCase();
-            const [subs, history] = await Promise.all([
-              syncHandleSubmissions(handle, {
-                forceFull,
-                signal: controller.signal,
-                onCachedReady: (cachedSubs) => {
-                  if (controller.signal.aborted) return;
-                  setSubmissionsByHandle((prev) => ({ ...prev, [key]: cachedSubs }));
-                },
-                onProgress: (count) => {
-                  if (controller.signal.aborted) return;
-                  setSyncProgressText(`Syncing @${handle}: ${count.toLocaleString()} submissions…`);
-                },
-              }),
-              fetchHandleRatingHistory(handle, {
-                forceRefresh: forceFull,
-                signal: controller.signal,
-              }),
-            ]);
-
-            return { key, subs, ratingInfo: computeRatingInfo(history) };
-          }),
-        );
+        const results: { key: string; subs: Submission[]; ratingInfo: RatingInfo }[] = [];
+        // Sync handles sequentially so AtCoder Problems API rate limits don't collide across multi-handle bursts.
+        for (const handle of handles) {
+          if (controller.signal.aborted) return;
+          const key = handle.toLowerCase();
+          const subs = await syncHandleSubmissions(handle, {
+            forceFull,
+            signal: controller.signal,
+            onCachedReady: (cachedSubs) => {
+              if (controller.signal.aborted) return;
+              setSubmissionsByHandle((prev) => ({ ...prev, [key]: cachedSubs }));
+            },
+            onProgress: (count) => {
+              if (controller.signal.aborted) return;
+              setSyncProgressText(`Syncing @${handle}: ${count.toLocaleString()} submissions…`);
+            },
+          });
+          const history = await fetchHandleRatingHistory(handle, {
+            forceRefresh: forceFull,
+            signal: controller.signal,
+          });
+          const ratingInfo = computeRatingInfo(history);
+          if (controller.signal.aborted) return;
+          setRatingByHandle((prev) => ({ ...prev, [key]: ratingInfo }));
+          results.push({ key, subs, ratingInfo });
+        }
 
         if (controller.signal.aborted) return;
 

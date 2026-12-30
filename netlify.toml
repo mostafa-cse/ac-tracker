@@ -27,6 +27,16 @@
     X-Robots-Tag = "noindex, nofollow"
 
 [[headers]]
+  for = "/api/kenkoooo/atcoder-api/*"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/api/kenkoooo/proxy/*"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
   for = "/sitemap.xml"
   [headers.values]
     Content-Type = "application/xml; charset=utf-8"

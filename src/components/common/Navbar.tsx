@@ -117,9 +117,9 @@ function Navbar() {
           <button
             type="button"
             className="nav-link-btn"
-            onClick={() => void syncSubmissions(true)}
+            onClick={(e) => void syncSubmissions(e.shiftKey)}
             disabled={submissionsLoading || handles.length === 0}
-            title="Refresh Submissions"
+            title="Sync new submissions (Shift+Click for full resync)"
             aria-label="Refresh Submissions"
           >
             <IconRefresh size={16} className={submissionsLoading ? "spin" : undefined} />

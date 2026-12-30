@@ -435,7 +435,7 @@ export default function HomePage() {
           <div>
             <strong>Could not sync all submissions.</strong> {submissionsError}
           </div>
-          <button type="button" className="btn btn--sm" onClick={() => void syncSubmissions(true)}>
+          <button type="button" className="btn btn--sm" onClick={() => void syncSubmissions(false)}>
             <IconRefresh size={14} />
             <span>Retry</span>
           </button>
@@ -452,7 +452,7 @@ export default function HomePage() {
           <div>
             <strong>No submissions found</strong> for {handles.map((h) => `@${h}`).join(", ")}. Check the handle spelling or refresh.
           </div>
-          <button type="button" className="btn btn--sm" onClick={() => void syncSubmissions(true)}>
+          <button type="button" className="btn btn--sm" onClick={() => void syncSubmissions(false)}>
             <IconRefresh size={14} />
             <span>Refresh</span>
           </button>

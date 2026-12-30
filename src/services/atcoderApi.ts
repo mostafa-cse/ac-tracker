@@ -26,9 +26,46 @@ const DIRECT_BASE = "https://kenkoooo.com/atcoder";
 const CATALOG_TTL_MS = 6 * 60 * 60 * 1000;
 const ALWAYS_REFETCH_OVERLAP_SECONDS = 48 * 3600;
 const MAX_PAGE_SIZE = 500;
-const PAGE_DELAY_MS = 180;
+const PAGE_DELAY_MS = 320;
+const MAX_FETCH_RETRIES = 3;
+const RETRY_BASE_DELAY_MS = 1000;
 
 let inFlightCatalogFetch: Promise<CatalogData> | null = null;
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === "AbortError";
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status === 502 || status === 503 || status === 504;
+}
+
+async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return;
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  await new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function getRetryDelayMs(res: Response | null, attempt: number): number {
+  const retryAfter = res?.headers?.get("retry-after");
+  if (retryAfter) {
+    const sec = Number.parseFloat(retryAfter);
+    if (Number.isFinite(sec) && sec > 0) {
+      return Math.min(15000, Math.round(sec * 1000));
+    }
+  }
+  return Math.min(10000, RETRY_BASE_DELAY_MS * 2 ** attempt);
+}
 
 /** Yields to the browser between chunks so large dataset indexing stays responsive (low INP). */
 async function yieldToMain(): Promise<void> {
@@ -41,26 +78,69 @@ async function yieldToMain(): Promise<void> {
 }
 
 async function fetchJson<T>(relativePath: string, signal?: AbortSignal): Promise<T> {
-  try {
-    const proxyRes = await fetch(`${PROXY_BASE}${relativePath}`, { signal });
-    const contentType = (proxyRes.headers.get("content-type") ?? "").toLowerCase();
-    if (proxyRes.ok && !contentType.includes("text/html")) {
-      return (await proxyRes.json()) as T;
+  const isDynamicUserApi =
+    relativePath.startsWith("/atcoder-api/") || relativePath.startsWith("/proxy/");
+  const fetchInit: RequestInit = isDynamicUserApi
+    ? { signal, cache: "no-store" }
+    : { signal };
+
+  let lastError: Error | null = null;
+  let proxyExhaustedError: Error | null = null;
+
+  for (let attempt = 0; attempt <= MAX_FETCH_RETRIES; attempt++) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    try {
+      const proxyRes = await fetch(`${PROXY_BASE}${relativePath}`, fetchInit);
+      const contentType = (proxyRes.headers.get("content-type") ?? "").toLowerCase();
+      if (proxyRes.ok && !contentType.includes("text/html")) {
+        return (await proxyRes.json()) as T;
+      }
+
+      if (isRetryableStatus(proxyRes.status)) {
+        lastError = new Error(`Request failed (${proxyRes.status}) for ${relativePath}`);
+        if (attempt < MAX_FETCH_RETRIES) {
+          await sleepWithAbort(getRetryDelayMs(proxyRes, attempt), signal);
+          continue;
+        }
+        proxyExhaustedError = lastError;
+        break;
+      }
+
+      // Proxy route missing / SPA HTML fallback -> break out to direct CORS fallback.
+      break;
+    } catch (err) {
+      if (isAbortError(err)) throw err;
+      lastError = err instanceof Error ? err : new Error(`Proxy request failed for ${relativePath}`);
+      if (attempt < MAX_FETCH_RETRIES) {
+        await sleepWithAbort(getRetryDelayMs(null, attempt), signal);
+        continue;
+      }
     }
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
+  }
+
+  if (proxyExhaustedError) {
+    throw proxyExhaustedError;
   }
 
   // Fallback for static hosts without proxy rules; bypass stale non-CORS browser cache.
-  const directRes = await fetch(`${DIRECT_BASE}${relativePath}`, {
-    signal,
-    mode: "cors",
-    cache: "no-store",
-  });
-  if (!directRes.ok) {
+  for (let attempt = 0; attempt <= 1; attempt++) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    const directRes = await fetch(`${DIRECT_BASE}${relativePath}`, {
+      signal,
+      mode: "cors",
+      cache: "no-store",
+    });
+    if (directRes.ok) {
+      return (await directRes.json()) as T;
+    }
+    if (isRetryableStatus(directRes.status) && attempt === 0) {
+      await sleepWithAbort(getRetryDelayMs(directRes, attempt), signal);
+      continue;
+    }
     throw new Error(`Request failed (${directRes.status}) for ${relativePath}`);
   }
-  return (await directRes.json()) as T;
+
+  throw lastError ?? new Error(`Failed to fetch ${relativePath}`);
 }
 
 export async function buildCatalogIndex(payload: CachedCatalogPayload): Promise<CatalogData> {
@@ -320,11 +400,27 @@ export async function syncHandleSubmissions(
   const fetchedNew: Submission[] = [];
   let cursor = fromSecond;
   let pageCount = 0;
+  let latestMerged: Submission[] | null = null;
+
+  const persistCheckpoint = async (): Promise<Submission[]> => {
+    const merged = mergeSubmissions(baseSubmissions, fetchedNew);
+    const lastSyncedSecond =
+      merged.length > 0 ? merged[merged.length - 1].epoch_second : 0;
+
+    await idbCache.saveSubmissions({
+      handleKey: handle.toLowerCase(),
+      handle,
+      submissions: merged,
+      lastSyncedSecond,
+      updatedAt: Date.now(),
+    });
+    return merged;
+  };
 
   while (true) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     if (pageCount > 0) {
-      await new Promise((resolve) => setTimeout(resolve, PAGE_DELAY_MS));
+      await sleepWithAbort(PAGE_DELAY_MS, signal);
     }
 
     const path = `/atcoder-api/v3/user/submissions?user=${encodeURIComponent(handle)}&from_second=${cursor}`;
@@ -334,32 +430,29 @@ export async function syncHandleSubmissions(
     if (page.length === 0) break;
 
     fetchedNew.push(...page);
-    onProgress?.(baseSubmissions.length + fetchedNew.length);
+    latestMerged = await persistCheckpoint();
+    onCachedReady?.(latestMerged);
+    onProgress?.(latestMerged.length);
 
     if (page.length < MAX_PAGE_SIZE) break;
 
     let maxEpoch = page[0].epoch_second;
+    let hasEarlierThanMax = false;
     for (const s of page) {
-      if (s.epoch_second > maxEpoch) maxEpoch = s.epoch_second;
+      if (s.epoch_second > maxEpoch) {
+        maxEpoch = s.epoch_second;
+        hasEarlierThanMax = true;
+      } else if (s.epoch_second < maxEpoch) {
+        hasEarlierThanMax = true;
+      }
     }
-    const nextCursor = maxEpoch + 1;
+    // Step onto maxEpoch (overlap-deduped) so multiple submissions at the boundary second are never skipped.
+    const nextCursor = hasEarlierThanMax && maxEpoch > cursor ? maxEpoch : maxEpoch + 1;
     if (nextCursor <= cursor) break;
     cursor = nextCursor;
   }
 
-  const merged = mergeSubmissions(baseSubmissions, fetchedNew);
-  const lastSyncedSecond =
-    merged.length > 0 ? merged[merged.length - 1].epoch_second : 0;
-
-  await idbCache.saveSubmissions({
-    handleKey: handle.toLowerCase(),
-    handle,
-    submissions: merged,
-    lastSyncedSecond,
-    updatedAt: Date.now(),
-  });
-
-  return merged;
+  return latestMerged ?? persistCheckpoint();
 }
 
 export async function fetchHandleRatingHistory(
